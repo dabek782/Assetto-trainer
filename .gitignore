@@ -2,5 +2,6 @@ env
 ACdocs.pdf
 *.csv
 *.parquet
-AutoMl_*
+AutoML_*
 AGENTS*
+test

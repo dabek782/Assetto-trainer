@@ -1,164 +1,152 @@
 # Plan projektu: wirtualny inżynier wyścigowy (Assetto Corsa, Monza)
 
-**Cel:** zebrać własną telemetrię z AC, oczyścić ją w pandas, przeanalizować i wytrenować model ML, który pokaże, gdzie tracisz czas na okrążeniu.
+**Cel:** zebrać własną telemetrię z Assetto Corsa, oczyścić ją w `pandas`, przeanalizować wizualnie i wytrenować modele ML, które przewidują czas okrążenia oraz wskazują kierowcy, gdzie dokładnie traci czas na torze.
 
-**Harmonogram:** około 5–6 tygodni przy kilku godzinach tygodniowo, czyli koniec mniej więcej w połowie grudnia. Zostaje zapas na pracę pisemną.
+**Harmonogram:** ok. 5–6 tygodni (z zapasem na rozbudowę, dashboard i pracę pisemną).
 
 > [!IMPORTANT]
-> Każdy etap kończy się **punktem kontrolnym**, czyli konkretną rzeczą, która ma działać. Nie przechodź dalej, dopóki go nie spełnisz. Każdy etap sam w sobie to coś, co można pokazać prowadzącemu.
+> Każdy etap kończy się **punktem kontrolnym**, czyli konkretną rzeczą, która ma działać. Każdy etap sam w sobie to gotowy element do pokazania prowadzącemu.
 
 ```mermaid
 flowchart LR
-    E0["0. Przygotowanie"] --> E1["1. Logger telemetrii"]
-    E1 --> E2["2. Zbieranie danych"]
-    E2 --> E3["3. Czyszczenie (pandas)"]
-    E3 --> E4["4. Analiza i wykresy"]
-    E4 --> E5["5. Model ML"]
-    E5 --> E6["6. Prezentacja wyników"]
+    E0["0. Przygotowanie ✅"] --> E1["1. Logger telemetrii ✅"]
+    E1 --> E2["2. Zbieranie danych ✅"]
+    E2 --> E3["3. Czyszczenie (pandas) ✅"]
+    E3 --> E4["4. Analiza i wykresy ✅"]
+    E4 --> E5["5. Modele ML + Inżynier ✅"]
+    E5 --> E55["5.5 Optymalizacja & Detekcja 🚧"]
+    E55 --> E6["6. Streamlit & Prezentacja 📋"]
 ```
 
 ---
 
-## Etap 0: przygotowanie (1 wieczór)
+## Etap 0: przygotowanie ✅ (UKOŃCZONE)
 
-**Do zrobienia:**
-- Zainstaluj Content Manager. Ustal stałą konfigurację: **jedno auto GT3**, Ferrari 488 gt3 **Monza**, defaultowe ustawienia tyre blanckets check intermediate ideal conditions
-- Utwórz środowisko Pythona (`venv`), repozytorium git i strukturę folderów, np. `src/`, `data/raw/`, `data/processed/`, `notebooks/`.
-- Biblioteki na później: `pandas`, `numpy`, `matplotlib`, `scikit-learn`, `jupyter`.
-
-**Punkt kontrolny:** repo z pierwszym commitem, działający `venv`, jedno przejechane okrążenie w wybranej konfiguracji.
-
+- Stała konfiguracja w Content Manager: **Ferrari 488 GT3**, tor **Monza**, stałe warunki (`tyre blankets`, idealne warunki toru).
+- Środowisko Python (`env`), repozytorium Git i struktura folderów (`src/data/raw/`, `src/clean/`, `src/data/processed/`, `src/ml/`).
+- Zainstalowane biblioteki: `pandas`, `numpy`, `pyarrow`, `matplotlib`, `seaborn`, `scikit-learn`, `mljar-supervised`.
 
 ---
 
-## Etap 1: logger telemetrii (najtrudniejszy technicznie, ok. 1 tydzień)
+## Etap 1: logger telemetrii ✅ (UKOŃCZONE)
 
-**Cel:** skrypt w Pythonie, który podczas jazdy czyta dane z gry i zapisuje je do pliku CSV.
-
-**Czego musisz się nauczyć / doczytać:**
-- Czym jest **shared memory** w Windows i jak AC jej używa. Są trzy bloki: `acpmf_physics`, `acpmf_graphics`, `acpmf_static`.
-- Moduły Pythona: `mmap` (otwarcie pamięci) i `ctypes` (`ctypes.Structure`, `_fields_`, `_pack_`), żeby zamienić surowe bajty na pola.
-- Oficjalny opis struktur: na forum Kunos szukaj **„Shared Memory Reference”**. Zobaczysz tam kolejność i typy pól, i to musisz odwzorować.
-
-**Jakie pola zapisywać (minimum):**
-- z *physics*: `gas`, `brake`, `steerAngle`, `speedKmh`, `gear`, `rpms`, `accG`, `numberOfTyresOut`
-- z *graphics*: `normalizedCarPosition` (pozycja 0–1 na torze, **najważniejsze pole**), `completedLaps`, `iCurrentTime`, `iLastTime`, `status`, `isInPit`
-
-**Pytania do przemyślenia (rozwiąż je sam):**
-- Jak często czytać dane? Wskazówka: `packetId` mówi, czy przyszły nowe dane.
-- Jak nie zapisywać danych, gdy gra jest w menu albo na pauzie? Wskazówka: pole `status`.
-- Jeden plik na sesję czy jeden na okrążenie?
-
-**Kolejność pracy (małe kroki):**
-1. Odczytaj i wypisz w konsoli **jedno** pole, np. `speedKmh`. Sprawdź, czy się zmienia, kiedy jedziesz.
-2. Dodaj resztę pól.
-3. Dodaj pętlę ze stałą częstotliwością.
-4. Dodaj zapis do CSV (moduł `csv` albo zbieranie do listy i zapis na końcu).
-
-**Punkt kontrolny:** po jednym okrążeniu masz CSV, w którym prędkość rośnie i spada w sensowny sposób, a `normalizedCarPosition` idzie od 0 do 1.
-
+- **Plik:** `src/data/raw/rawData.py` (oraz pomocniczy `src/data/raw/converter.py`).
+- Odczyt pamięci współdzielonej Windows (`mmap` + `ctypes`, bloki `Local\acpmf_physics` oraz `Local\acpmf_graphics`) z wyrównaniem bajtów `_pack_ = 4` (zgodność z `#pragma pack(4)` w C++).
+- Częstotliwość próbkowania `~60 Hz`, deduplikacja klatek po `packetId`, filtrowanie aktywnej jazdy (`status == 2` i `isInPit == 0`).
+- Zapisywane pola: `gas`, `brake`, `steerAngle`, `speedKmh`, `gear`, `rpms`, `accG_x/y/z`, `numberOfTyresOut`, `normalizedCarPosition`, `completedLaps`, `iCurrentTime`, `iLastTime`, `iBestTime`, `carCoordinates_x/y/z`.
+- Automatyczny zapis do `.parquet` po każdym ukończonym okrążeniu i przy `KeyboardInterrupt`.
 
 ---
 
-## Etap 2: zbieranie danych (2–3 sesje jazdy)
+## Etap 2: zbieranie danych ✅ (UKOŃCZONE)
 
-**Do zrobienia:**
-- Przejedź **30–50 okrążeń**. Część jedź szybko, część spokojnie, a parę z celowymi błędami (późne hamowanie, wyjazd na pobocze). Zróżnicowane dane = lepszy model.
-- Zapisuj w notatkach, które sesje były „specjalne”.
-
-**Punkt kontrolny:** folder `data/raw/` z plikami CSV z kilku sesji.
+- Zebrano **4 pełne sesje jazdy** (`src/data/raw/*.parquet`): łącznie **54 pełne okrążenia**, z czego **32 okrążenia w 100% czyste** (czasy od `113.577 s` w sesji 4/okr. 12 do `120.618 s` w sesji 3/okr. 9).
 
 ---
 
-## Etap 3: czyszczenie w pandas (ok. 1 tydzień)
+## Etap 3: czyszczenie i normalizacja w `pandas` ✅ (UKOŃCZONE)
 
-**Cel:** jeden porządny DataFrame, w którym każdy wiersz ma przypisany numer okrążenia, a złe okrążenia są odrzucone.
-
-**Zadania (to jest najważniejsza część nauki pandas):**
-1. Wczytaj wszystkie CSV do jednego DataFrame'a (`pd.read_csv`, `pd.concat`, `glob`).
-2. Podziel dane na okrążenia (`completedLaps` albo skok `normalizedCarPosition` z ok. 1 do ok. 0).
-3. Odrzuć: okrążenie wyjazdowe, niedokończone, z pitów, z kołami poza torem (`numberOfTyresOut`).
-4. Policz czas każdego okrążenia (`groupby`) i sprawdź, czy zgadza się z tym, co pokazywała gra.
-5. **Kluczowy krok:** sprowadź okrążenia do wspólnej osi, czyli pozycji na torze, nie czasu. Np. podziel tor na 1000 odcinków i dla każdego okrążenia policz średnią prędkość, gaz i hamulec w każdym odcinku. Szukaj: `pd.cut`, `groupby`, `np.interp`.
-
-**Punkt kontrolny:** tabela „okrążenie × odcinek toru” plus tabela z czasem każdego okrążenia. Zapisz wynik do `data/processed/`.
+- **Plik:** `src/clean/cleanData.ipynb` → wynik: `src/data/processed/clean_telemetry.parquet` (`32 000 wierszy`).
+- Połączenie 4 sesji (`session` `1..4`), usunięcie okrążeń wyjazdowych (`completedLaps == 0`) i niedokończonych.
+- Filtracja anomalii: wyjazd poza tor (`max_tyres <= 2`), spin/zatrzymanie (`min_speed > 20`), teleport do pitu (`max_time < 130000` ms).
+- Usunięcie jednoklatkowego błędu timera na linii start-meta oraz korekta numeracji biegów (`gear - 1`).
+- **Normalizacja przestrzenna:** zamiana osi czasu na oś pozycji — podział `normalizedCarPosition` na **1000 segmentów** (`track_segment` `0..999`, ok. `5.8 m` na segment) przez `pd.cut` i uśrednienie telemetrii (w tym `accG_x` oraz `accG_z`).
 
 ---
 
-## Etap 4: analiza i wykresy (kilka dni)
+## Etap 4: analiza i wykresy ✅ (UKOŃCZONE — do uzupełnienia wnioski w Markdownie)
 
-**Pytania, na które masz odpowiedzieć wykresami:**
-- Jak wygląda prędkość w funkcji pozycji na torze? Na wykresie powinieneś rozpoznać zakręty Monzy.
-- Czym różni się najszybsze okrążenie od najwolniejszego? Gdzie hamujesz wcześniej, gdzie później dajesz gaz?
-- **Delta czasu:** w którym miejscu toru tracisz najwięcej względem najlepszego okrążenia?
-- Jaki jest rozkład czasów okrążeń (histogram)?
-
-**Punkt kontrolny:** notebook z 4–6 wykresami i krótkimi wnioskami pod każdym.
-
-> [!TIP]
-> Zaznacz na wykresach nazwy zakrętów (Rettifilo, Curva Grande, Roggia, Lesmo 1/2, Ascari, Parabolica). Dużo zyskuje to przy prezentacji.
-
----
-
-## Etap 5: model ML (ok. 1–1,5 tygodnia)
-
-**Zadanie główne (regresja): przewidzieć czas okrążenia na podstawie tego, jak przejechałeś zakręty.**
-
-1. **Feature engineering**, czyli zamiana okrążenia na kilka liczb. Przykłady: prędkość minimalna w każdym zakręcie, prędkość na wyjściu, punkt rozpoczęcia hamowania, procent czasu na pełnym gazie.
-2. **Podział danych:** train/test. Przy małej liczbie okrążeń użyj **cross-validation** (`cross_val_score`).
-3. **Modele do porównania** (od najprostszego):
-   - `LinearRegression` jako punkt odniesienia
-   - `RandomForestRegressor`
-   - `GradientBoostingRegressor`
-4. **Ewaluacja:** MAE, R². Który model jest najlepszy i dlaczego?
-5. **Interpretacja:** `feature_importances_`, czyli które zakręty najbardziej wpływają na czas okrążenia. **To jest główny wniosek projektu.**
-
-**Zadanie dodatkowe (jeśli zostanie czas), wybierz jedno:**
-- Klasyfikacja „dobre / złe przejechanie zakrętu”.
-- Model przewidujący, ile gazu i hamulca dać w danym punkcie toru (behavioral cloning, tylko offline, bez sterowania grą).
-
-> [!WARNING]
-> Mało danych (30–50 okrążeń) oznacza ryzyko przeuczenia (overfittingu). Jeśli Random Forest ma idealny wynik na treningu i słaby na teście, to nie jest błąd w kodzie, tylko wniosek do opisania w pracy.
-
-**Punkt kontrolny:** tabela porównania modeli i wykres ważności cech.
+- **Plik:** `src/data/processed/analisys.ipynb`.
+- **Wyznaczone strefy zakrętów Monzy (`track_segment`):**
+  - `Rettifilo`: `(130, 185)`, `Roggia`: `(325, 385)`, `Lesmo`: `(405, 530)`, `Ascari`: `(650, 740)`, `Parabolica`: `(860, 970)`.
+- **Wykonane wykresy (5 sztuk):**
+  1. Profil prędkości `speedKmh` w funkcji `track_segment` z granicami zakrętów.
+  2. Porównanie prędkości najszybszego (`113.577 s`) i najwolniejszego czystego okrążenia (`120.618 s`).
+  3. Mapa toru Monza (`carCoordinates_z` vs `carCoordinates_x`, `plt.axis("equal")`) pokolorowana przedziałami prędkości.
+  4. **Wykres delty czasu** (`iCurrentTime` wolnego minus szybkiego okrążenia w sekundach — łącznie `+7.04 s`).
+  5. Histogram rozkładu czasów czystych okrążeń z podziałem na sesje (`cleanLaps`).
+- **Do dopisania (w Etapie 6):** krótkie wnioski tekstowe (komórki Markdown) pod każdym wykresem.
 
 ---
 
-## Etap 6: prezentacja wyników (kilka dni)
+## Etap 5: modele ML i „Wirtualny Inżynier” ✅ (UKOŃCZONE)
 
-- Uporządkuj kod: logger w `src/`, analiza w notebookach, `README.md` z instrukcją uruchomienia.
-- Opcjonalnie prosty dashboard w **Streamlit**: wybierasz okrążenie i widzisz porównanie z najlepszym.
-- Ten materiał to od razu szkielet pracy pisemnej: cel, dane, metody, wyniki, wnioski.
+- **Pliki:** `src/ml/ml.ipynb` oraz `src/ml/enginner.ipynb`.
+- **Feature engineering:** tabela `X` (`32 × 25`) — dla każdego z 5 zakrętów: `min_speed`, `exit_speed`, `mean_speed`, `mean_gas`, `mean_brake`; cel `y = cleanLaps`.
+- **Porównane modele (`train_test_split` 80/20 + 5-fold `cross_val_score`, pipeline ze `StandardScaler` bez *data leakage*):**
+  - `LinearRegression`, `RandomForestRegressor`, `GradientBoostingRegressor` (wykazanie przeuczenia na małej próbce),
+  - `Lasso`, `LassoCV`, `ElasticNetCV` (regularyzacja L1/L2),
+  - `PLSRegression` (`GridSearchCV`),
+  - **Hybryda 1:** `VotingRegressor(ElasticNetCV + PLSRegression)` — `MAE = 0.950 s`, `R² = 0.785`, `CV_MAE = 0.646 s`,
+  - **Hybryda 2 (aktualny rekord CV):** `VotingRegressor(RidgeCV + HuberRegressor)` — `MAE = 0.957 s`, `R² = 0.763`, **`CV_MAE = 0.608 s`**,
+  - Porównanie z **`mljar-supervised` (`AutoML`)** w trybach `Explain` i `Compete` (dowód na przeuczanie się złożonych kombajnów AutoML na małym zbiorze danych).
+- **Wirtualny Inżynier (`src/ml/enginner.ipynb`):**
+  - Symulacja *what-if*: podmiana cech badanego okrążenia (`user_lap`) na wartości z rekordu (`best_lap`) i wyliczenie szacowanego zysku w sekundach.
+  - **Mapa ciepła `5 zakrętów × 5 cech`** (`sns.heatmap`) diagnozująca styl jazdy (np. zjawisko *slow in, fast out* na wejściu w szykany).
 
 ---
 
-## Gdzie co uruchamiać (lokalnie a Google Colab)
+## Etap 5.5: optymalizacja i automatyzacja 🚧 (W TOKU)
 
-| Etap | Gdzie | Dlaczego |
-|---|---|---|
-| 1–2 (logger, jazda) | **Lokalnie na Windowsie** | Shared memory istnieje tylko na komputerze, na którym działa gra |
-| 3–5 (pandas, wykresy, ML) | **Colab** (albo lokalnie) | Notebooki, gotowe biblioteki, łatwe udostępnianie prowadzącemu |
-| 6 (Streamlit) | Lokalnie | Colab nie nadaje się do hostowania aplikacji |
+**Nowe usprawnienia rozwijające model i jego uniwersalność:**
 
-**Przepływ danych:** logger zapisuje CSV do folderu z Google Drive na dysku (Google Drive for desktop), a w Colabie montujesz Drive (`drive.mount`) i czytasz pliki.
+1. **Automatyczna detekcja zakrętów z telemetrii (`accG_x` + `brake`):**
+   - Zbudowanie uśrednionego profilu toru (`df.groupby("track_segment").mean()`).
+   - Wyznaczenie maski binarnej zakrętów (`accG_x.abs() > próg` lub `brake > próg`) + sklejenie przerw w szykanach przez `.rolling(...)`.
+   - Automatyczne wyznaczenie granic `(start, end)` za pomocą `.diff()` oraz weryfikacja wizualna (`plt.axvspan`) na profilu prędkości — krok w stronę działania na **dowolnym torze** bez ręcznego słownika.
+2. **Podział na 5 osobnych modeli sektorowych (`y_sectors`):**
+   - Wyliczenie międzyczasów z `df.pivot(index=["session", "completedLaps"], columns="track_segment", values="iCurrentTime") / 1000`.
+   - Podział całego okrążenia (`0..999`) na 5 stykających się sektorów (zakręt + prosta za nim), tak by suma czasów sektorów równała się `cleanLaps`.
+   - Trenowanie 5 mniejszych modeli (po 1 na sektor) na tym samym podziale `train/test` i porównanie sumy predykcji z dotychczasowym modelem globalnym (`CV_MAE = 0.608 s`).
+3. **Dodatkowe cechy fizyczne (do przetestowania w modelach sektorowych):**
+   - Odwrotność prędkości (`1 / mean_speed`, `1 / min_speed`) — linearyzacja fizycznego wzoru $t = s / v$.
+   - `entry_speed` (prędkość na początku sektora), `coast_ratio` (czas bez gazu i hamulca).
+   - Cechy bez znoszenia znaków w szykanach: `steerAngle` (`std`), `accG_x` (`max(abs)`), `accG_z` (`min` — szczyt hamowania).
+   - Punkt hamowania (`brake_point`) i punkt pełnego gazu (`throttle_point`).
+4. **Analiza błędów i stabilniejsza walidacja:**
+   - Sprawdzenie `MAE` osobno dla każdego sektora (znalezienie najsłabszego ogniwa).
+   - Porównanie zmian w `RepeatedKFold(n_splits=5, n_repeats=10)` zamiast pojedynczego losowania 7 okrążeń testowych.
+   - Zaktualizowanie `%store` / zapis modelu do pliku `.joblib` dla aplikacji Streamlit (w tym przetestowanie `hybrid2` w Wirtualnym Inżynierze).
 
-> [!NOTE]
-> GPU i większa moc z AI Pro nie będą tu potrzebne. Twoje dane to kilka MB, a scikit-learn liczy na CPU. Zaleta Colaba to wygoda, nie moc.
+**Punkt kontrolny:** działający automatyczny detektor zakrętów + tabela porównawcza modelu globalnego vs 5 modeli sektorowych.
 
-## Proponowany harmonogram
+---
 
-| Tydzień | Etapy |
-|---|---|
-| 1 (od 4.11) | Etap 0 + początek etapu 1 |
-| 2 | Etap 1 skończony + etap 2 (jazda) |
-| 3 | Etap 3 (pandas) |
-| 4 | Etap 4 (wykresy) |
-| 5 | Etap 5 (ML) |
-| 6 | Etap 6 + bufor |
+## Etap 6: aplikacja Streamlit, porządki i prezentacja 📋 (DO ZROBIENIA)
+
+1. **Interaktywny dashboard w Streamlit (lokalnie + ewentualnie Streamlit Community Cloud):**
+   - Wydzielenie wczytania danych i predykcji z notebooków (zapis wytrenowanego modelu przez `joblib.dump`).
+   - Wybór okrążenia z listy (lub sesji) w panelu bocznym.
+   - Widok porównawczy z rekordowym okrążeniem (`4, 12`):
+     - metryki czasu okrążenia i delty,
+     - wykres porównania prędkości + wykres delty czasu,
+     - interaktywna mapa toru Monza,
+     - mapa ciepła **Wirtualnego Inżyniera** + 3 konkretne rekomendacje tekstowe dla kierowcy (gdzie najwięcej zyska).
+2. **Higiena repozytorium (pod oddanie i GitHub):**
+   - Poprawka w `.gitignore` (`AutoML_*` z wielkim `L`, `env`, `*.parquet`, `*.csv`, `AGENTS*`) i usunięcie niepotrzebnych plików/folderów tymczasowych (`AutoML_*`, eksperymenty w `src/test/`).
+   - Drobne poprawki estetyczne w notebookach (tytuły osi, literówki, usunięcie zbędnych linii `axvline` z mapy ciepła) + krótkie **wnioski w Markdownie** pod wykresami w `analisys.ipynb`, `ml.ipynb` i `enginner.ipynb`.
+   - Aktualizacja `requirements.txt` o używane pakiety (w tym `streamlit`, `joblib`).
+3. **Profesjonalny `README.md` (wizytówka na GitHub):**
+   - Cel projektu i opis architektury (pamięć współdzielona Windows → `pandas` → ML → Wirtualny Inżynier).
+   - Wyeksportowane obrazy kluczowych wykresów (mapa Monzy, delta czasu, tabela modeli, mapa ciepła).
+   - Kluczowe wnioski (dlaczego regularyzowane modele liniowe + hybryda pokonały AutoML na małej próbce).
+   - Krótka instrukcja uruchomienia loggera i aplikacji Streamlit.
+4. **Przygotowanie do obrony i pracy pisemnej:**
+   - Próbna obrona (walidacja wiedzy — pytania „podchwytliwe” z całego stosu).
+   - Szkielet pracy pisemnej na bazie notebooków i `README.md`.
+
+---
+
+## Pomysły na rozbudowę po zaliczeniu (opcjonalne)
+
+- Wsparcie dla wielu torów i aut w Assetto Corsie (oparte na automatycznej detekcji zakrętów z Etapu 5.5).
+- Osobny moduł / tryb w Streamlit z publicznymi danymi F1 przez bibliotekę `FastF1` (porównywanie prawdziwych kierowców F1 bez potrzeby uruchamiania lokalnego loggera).
+
+---
 
 ## Źródła do nauki
 
-- pandas: oficjalny „10 minutes to pandas” i rozdział o `groupby`
-- scikit-learn: tutoriale „Getting Started” i „Cross-validation”
-- Kaggle Learn: kursy „Pandas” i „Intro to Machine Learning” (krótkie, darmowe, idealne na start)
-- AC Shared Memory Reference (forum Assetto Corsa / Kunos)
+- `pandas`: oficjalny „10 minutes to pandas”, rozdziały o `groupby`, `pivot`, `rolling`
+- `scikit-learn`: tutoriale „Getting Started”, „Cross-validation”, „Pipelines” i dokumentacja `RidgeCV` / `HuberRegressor` / `VotingRegressor`
+- `streamlit`: oficjalna dokumentacja („Get started”, `st.selectbox`, `st.columns`, `st.pyplot`)
+- AC Shared Memory Reference (`ACdocs.pdf`)
