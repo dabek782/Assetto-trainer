@@ -5,3 +5,4 @@ ACdocs.pdf
 AutoML_*
 AGENTS*
 test
+*.joblib
