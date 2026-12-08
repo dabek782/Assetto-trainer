@@ -80,8 +80,7 @@ try:
     while True:
         FilephysicsData = File_physics.from_buffer_copy(data_physics)
         file_graphics_data = File_graphics.from_buffer_copy(data_graphics)
-        if PreviousPacketId != FilephysicsData.packetId:
-            if file_graphics_data.status == 2 and file_graphics_data.isInPit == 0:
+        if (PreviousPacketId != FilephysicsData.packetId) and (file_graphics_data.status == 2 and file_graphics_data.isInPit == 0) :
                 track_data.append(
                     [
                         FilephysicsData.packetId,
